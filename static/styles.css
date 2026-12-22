@@ -88,3 +88,16 @@ tr.sub td { background: #fafbfc; color: var(--muted); font-size: 13px; }
   .grid2 { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, 1fr); } .bar-row { grid-template-columns: 100px 1fr 80px; } }
+.banner.warn { background: var(--warn-bg); color: var(--warn); border-color: #f0d9a0; }
+.toast.warn { background: var(--warn-bg); color: #6b4a00; border: 1px solid #e6c36a; max-width: 560px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+.toast.warn ul { margin: 6px 0 10px; padding-left: 18px; }
+
+/* сторно */
+tr.cancelled td { color: #9aa3b0; text-decoration: line-through; background: #fafafa; }
+tr.cancelled .badge { display: inline-block; }
+.cancel-reason { display: inline-block; font-size: 12px; color: var(--muted); }
+.badge.info { background: var(--accent-soft); color: var(--accent); }
+.btn.sm { padding: 3px 8px; font-size: 12px; }
+.btn.danger-o { color: var(--neg); }
+.nowrap { white-space: nowrap; }
+.toggle-cancelled { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; color: var(--muted); cursor: pointer; }

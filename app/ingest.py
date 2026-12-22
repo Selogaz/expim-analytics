@@ -40,6 +40,8 @@ def _product_by_external(conn, marketplace, external_sku):
 
 
 def _upsert_sale(conn, marketplace, external_id, date, product_id, qty, price):
+    # cancelled_at / cancel_reason / replaces_id в DO UPDATE намеренно не трогаем:
+    # повторный импорт не «воскрешает» продажу, отменённую сторно.
     conn.execute(
         """INSERT INTO sales (date, marketplace, product_id, qty, unit_price, external_id)
            VALUES (?, ?, ?, ?, ?, ?)
@@ -188,6 +190,7 @@ def load_seed_catalog(conn) -> None:
             conn.execute(
                 """INSERT INTO receipts (date, product_id, qty, unit_cost, source, external_id)
                    VALUES (?, (SELECT id FROM products WHERE sku = ?), ?, ?, 'seed', ?)
+                   -- cancelled_at не трогаем: повторный сид не воскрешает отменённое поступление
                    ON CONFLICT (source, external_id) DO UPDATE SET
                        date = excluded.date, qty = excluded.qty, unit_cost = excluded.unit_cost""",
                 (r["date"], r["product_sku"], r["qty"], r["unit_cost"], r["external_id"]))

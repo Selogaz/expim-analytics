@@ -38,7 +38,8 @@ LEFT JOIN (
     WHERE sale_id IS NOT NULL
     GROUP BY sale_id
 ) e ON e.sale_id = s.id
-WHERE (:date_from IS NULL OR s.date >= :date_from)
+WHERE s.cancelled_at IS NULL          -- отменённые (сторно) продажи не учитываются
+  AND (:date_from IS NULL OR s.date >= :date_from)
   AND (:date_to   IS NULL OR s.date <= :date_to)
 GROUP BY p.id, s.marketplace
 ORDER BY p.sku, s.marketplace;

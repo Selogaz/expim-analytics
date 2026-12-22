@@ -1,11 +1,14 @@
 """Подключение к SQLite, инициализация схемы, транзакции."""
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
+# Версия схемы — из `PRAGMA user_version = N` в schema.sql (единственный источник).
+SCHEMA_VERSION = int(re.search(r"PRAGMA\s+user_version\s*=\s*(\d+)", SCHEMA_PATH.read_text(encoding="utf-8")).group(1))
 
 
 def db_path() -> Path:
@@ -26,6 +29,12 @@ def connect() -> sqlite3.Connection:
 def init_db(conn: sqlite3.Connection) -> None:
     """Пересоздаёт все таблицы из schema.sql (DROP + CREATE)."""
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def schema_outdated(conn: sqlite3.Connection) -> bool:
+    """БД создана схемой старее текущей. Прототип без миграций: в этом случае БД пересоздаётся
+    и пересидируется целиком (см. lifespan в app/main.py), ручные данные теряются."""
+    return conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION
 
 
 @contextmanager

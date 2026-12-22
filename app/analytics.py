@@ -41,7 +41,7 @@ SELECT r.id AS receipt_id, r.date, r.product_id, p.sku AS product_sku, p.name AS
                          JOIN sales s ON s.id = ca.sale_id
                          WHERE ca.receipt_id = r.id AND (:as_of IS NULL OR s.date <= :as_of)), 0) AS qty
 FROM receipts r JOIN products p ON p.id = r.product_id
-WHERE (:as_of IS NULL OR r.date <= :as_of)
+WHERE r.cancelled_at IS NULL AND (:as_of IS NULL OR r.date <= :as_of)
 ORDER BY p.sku, r.date, r.id
 """
 
@@ -69,17 +69,22 @@ def stock(conn, as_of=None, product_id=None) -> dict:
     }
 
 
-def sales_details(conn, date_from=None, date_to=None, product_id=None, marketplace=None) -> list:
-    """Продажи периода с FIFO-разбивкой, расходами и прибылью (основа для /api/sales и breakdown)."""
+def sales_details(conn, date_from=None, date_to=None, product_id=None, marketplace=None,
+                  include_cancelled=False) -> list:
+    """Продажи периода с FIFO-разбивкой, расходами и прибылью (основа для /api/sales и breakdown).
+    Отменённые — только при include_cancelled (для показа истории; в расчёты не входят)."""
     sales = [dict(r) for r in conn.execute(
         """SELECT s.id, s.date, s.marketplace, s.product_id, p.sku AS product_sku, p.name AS product_name,
-                  s.qty, s.unit_price, s.external_id, s.unallocated_qty
+                  s.qty, s.unit_price, s.external_id, s.unallocated_qty,
+                  s.cancelled_at, s.cancel_reason, s.replaces_id
            FROM sales s JOIN products p ON p.id = s.product_id
-           WHERE (:date_from IS NULL OR s.date >= :date_from) AND (:date_to IS NULL OR s.date <= :date_to)
+           WHERE (:include_cancelled OR s.cancelled_at IS NULL)
+             AND (:date_from IS NULL OR s.date >= :date_from) AND (:date_to IS NULL OR s.date <= :date_to)
              AND (:product_id IS NULL OR s.product_id = :product_id)
              AND (:marketplace IS NULL OR s.marketplace = :marketplace)
            ORDER BY s.date, s.id""",
-        {"date_from": date_from, "date_to": date_to, "product_id": product_id, "marketplace": marketplace})]
+        {"date_from": date_from, "date_to": date_to, "product_id": product_id, "marketplace": marketplace,
+         "include_cancelled": int(include_cancelled)})]
     by_id = {s["id"]: s for s in sales}
     for s in sales:
         s.update(allocations=[], expense_items=[], commission=0, logistics=0, ads=0)

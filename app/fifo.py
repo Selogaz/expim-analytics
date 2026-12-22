@@ -6,6 +6,7 @@ allocate() — чистая функция без БД. recalculate() — пол
 Правила: продажи обрабатываются по (date, id), партии — по (date, id);
 продажа берёт только партии с receipt.date <= sale.date. Нехватка партий
 не ошибка расчёта — она возвращается как unallocated.
+Отменённые (cancelled_at) поступления и продажи в расчёте не участвуют.
 """
 from .db import transaction
 
@@ -47,9 +48,9 @@ def recalculate(conn):
     """Полный пересчёт FIFO по данным БД (в транзакции)."""
     with transaction(conn):
         receipts = [dict(r) for r in conn.execute(
-            "SELECT id, date, product_id, qty, unit_cost FROM receipts")]
+            "SELECT id, date, product_id, qty, unit_cost FROM receipts WHERE cancelled_at IS NULL")]
         sales = [dict(r) for r in conn.execute(
-            "SELECT id, date, product_id, qty FROM sales")]
+            "SELECT id, date, product_id, qty FROM sales WHERE cancelled_at IS NULL")]
         allocations, unallocated = allocate(receipts, sales)
 
         conn.execute("DELETE FROM cost_allocations")

@@ -3,6 +3,9 @@
 -- Деньги: целые рубли (INTEGER). Даты: ISO 'YYYY-MM-DD'.
 -- Файл пересоздаёт БД целиком (DROP + CREATE) — используется сид-сбросом.
 -- Подключение должно выполнять PRAGMA foreign_keys = ON (см. app/db.py).
+-- Версия схемы (PRAGMA user_version в конце файла): при старте app/db.py сравнивает её с версией БД;
+-- БД старее -> пересоздание и пересидирование (прототип, миграций нет).
+-- Исправления — сторно: receipts/sales не удаляются, а помечаются cancelled_at (см. docs/architecture.md).
 
 PRAGMA foreign_keys = OFF;
 
@@ -54,6 +57,9 @@ CREATE TABLE receipts (
     unit_cost   INTEGER NOT NULL CHECK (unit_cost >= 0),   -- рубли за единицу
     source      TEXT    NOT NULL DEFAULT 'manual',         -- 'seed' / 'manual' / 'purchasing'
     external_id TEXT,                                      -- id документа в источнике (NULL для ручных)
+    cancelled_at  TEXT,                                    -- сторно: момент отмены (NULL = действует)
+    cancel_reason TEXT,
+    replaces_id   INTEGER REFERENCES receipts(id),         -- какую отменённую запись исправляет эта
     UNIQUE (source, external_id)          -- NULL-ы в UNIQUE не конфликтуют
 );
 CREATE INDEX idx_receipts_fifo ON receipts(product_id, date, id);  -- порядок выбора партий
@@ -69,6 +75,10 @@ CREATE TABLE sales (
     -- Часть qty, на которую не хватило партий (импорт задним числом); FIFO её не покрывает.
     unallocated_qty INTEGER NOT NULL DEFAULT 0
                     CHECK (unallocated_qty >= 0 AND unallocated_qty <= qty),
+    -- Сторно: отменённая продажа не участвует в расчётах; её расходы следуют её статусу.
+    cancelled_at    TEXT,                                      -- NULL = действует
+    cancel_reason   TEXT,
+    replaces_id     INTEGER REFERENCES sales(id),              -- какую отменённую продажу исправляет эта
     UNIQUE (marketplace, external_id)     -- идемпотентный upsert при повторном синке
 );
 CREATE INDEX idx_sales_date    ON sales(date);                       -- фильтр отчёта по периоду
@@ -147,3 +157,5 @@ CREATE TABLE raw_api_payloads (
     UNIQUE (marketplace, endpoint, payload_hash)
 );
 CREATE INDEX idx_raw_run ON raw_api_payloads(sync_run_id);
+
+PRAGMA user_version = 2;

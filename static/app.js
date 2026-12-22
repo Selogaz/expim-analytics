@@ -12,7 +12,7 @@ const MP = { ozon: "Ozon", wb: "Wildberries" };
 const mpName = (c) => MP[c] || c;
 const EXP = { commission: "Комиссия", logistics: "Логистика", ads: "Реклама" };
 
-const state = { from: "", to: "", tab: "overview", data: null, expanded: new Set(), loading: true, error: null };
+const state = { from: "", to: "", tab: "overview", data: null, expanded: new Set(), showCancelled: false, loading: true, error: null };
 
 async function api(path, opts) {
   let res;
@@ -58,8 +58,8 @@ async function loadAll() {
   state.loading = true; state.error = null; render();
   try {
     const [pnl, stock, receipts, sales, products] = await Promise.all([
-      api("/api/pnl" + qs()), api("/api/stock" + qs()), api("/api/receipts" + qs()),
-      api("/api/sales" + qs()), state.data ? Promise.resolve(state.data.products) : api("/api/products"),
+      api("/api/pnl" + qs()), api("/api/stock" + qs()), api("/api/receipts" + qs({ include_cancelled: state.showCancelled })),
+      api("/api/sales" + qs({ include_cancelled: state.showCancelled })), state.data ? Promise.resolve(state.data.products) : api("/api/products"),
     ]);
     state.data = { pnl, stock, receipts: receipts.receipts, sales: sales.sales, products };
   } catch (e) {
@@ -85,8 +85,19 @@ function render() {
     return;
   }
   renderKpis();
+  renderUnallocBanner();
   const v = { overview: viewOverview, sales: viewSales, receipts: viewReceipts, stock: viewStock }[state.tab];
   $("#view").innerHTML = (state.loading ? `<div class="loading">Обновление…</div>` : "") + v();
+}
+
+function renderUnallocBanner() {
+  const bad = state.data.sales.filter((x) => x.unallocated_qty > 0 && !x.cancelled_at);
+  const el = $("#unalloc-banner");
+  el.hidden = !bad.length;
+  if (!bad.length) return;
+  const units = bad.reduce((a, x) => a + x.unallocated_qty, 0);
+  el.innerHTML = `<span>Есть продажи без полной себестоимости: ${bad.length} (не покрыто партиями ${units} шт) — прибыль по ним завышена. Проверьте, все ли поступления внесены.</span><button class="btn" id="to-sales" type="button">Открыть «Продажи»</button>`;
+  $("#to-sales").addEventListener("click", () => { state.tab = "sales"; render(); });
 }
 
 function renderKpis() {
@@ -150,32 +161,38 @@ function blockPnl(pnl) {
     <tfoot>${row(pnl.total, "total")}</tfoot></table></div></div>`;
 }
 
+// Сторно: переключатель, пометки и кнопки действий в строках.
+const cancelToggle = () => `<label class="toggle-cancelled"><input type="checkbox" id="show-cancelled" ${state.showCancelled ? "checked" : ""}> Показать отменённые</label>`;
+const replacesBadge = (x) => (x.replaces_id ? `<span class="badge info">исправляет #${x.replaces_id}</span>` : "");
+const cancelNote = (x) => (x.cancelled_at ? `<div class="cancel-reason">Отменено ${esc(x.cancelled_at.slice(0, 10).split("-").reverse().join("."))}: ${esc(x.cancel_reason)}</div>` : "");
+const rowActions = (kind, x) => (x.cancelled_at ? "" : `<button class="btn sm" type="button" data-act="correct" data-kind="${kind}" data-id="${x.id}">Исправить</button> <button class="btn sm danger-o" type="button" data-act="cancel" data-kind="${kind}" data-id="${x.id}">Отменить</button>`);
+
 function viewSales() {
   const sales = state.data.sales;
-  if (!sales.length) return empty("Продаж за период нет.");
+  if (!sales.length) return cancelToggle() + empty("Продаж за период нет.");
   const body = [...sales].reverse().map((s) => {
     const open = state.expanded.has(s.id);
-    const badges = (s.expenses_missing ? `<span class="badge">расходы не внесены</span>` : "") +
-      (s.unallocated_qty > 0 ? `<span class="badge red">не хватает остатка: ${s.unallocated_qty} шт</span>` : "");
+    const badges = replacesBadge(s) + (s.expenses_missing && !s.cancelled_at ? `<span class="badge">расходы не внесены</span>` : "") +
+      (s.unallocated_qty > 0 && !s.cancelled_at ? `<span class="badge red">не хватает остатка: ${s.unallocated_qty} шт</span>` : "");
     let detail = "";
     if (open) {
       // Колонки: Дата | Товар | Площадка | Кол-во × цена | Выручка | Себест. | Расходы | Прибыль
-      const al = s.allocations.map((a) => `<tr class="sub"><td></td><td colspan="2">FIFO: партия от ${dmy(a.receipt_date)}</td><td class="num">${a.qty} × ${money(a.unit_cost)}</td><td></td><td class="num">${money(a.amount)}</td><td colspan="2"></td></tr>`).join("");
-      const ex = s.expense_items.map((e) => `<tr class="sub"><td></td><td colspan="2">Расход: ${EXP[e.type] || esc(e.type)}</td><td colspan="3"></td><td class="num">${money(e.amount)}</td><td></td></tr>`).join("");
-      detail = (al || ex) ? al + ex : `<tr class="sub"><td></td><td colspan="7">Нет списаний и расходов</td></tr>`;
+      const al = s.allocations.map((a) => `<tr class="sub"><td></td><td colspan="2">FIFO: партия от ${dmy(a.receipt_date)}</td><td class="num">${a.qty} × ${money(a.unit_cost)}</td><td></td><td class="num">${money(a.amount)}</td><td colspan="3"></td></tr>`).join("");
+      const ex = s.expense_items.map((e) => `<tr class="sub"><td></td><td colspan="2">Расход: ${EXP[e.type] || esc(e.type)}</td><td colspan="3"></td><td class="num">${money(e.amount)}</td><td colspan="2"></td></tr>`).join("");
+      detail = (al || ex) ? al + ex : `<tr class="sub"><td></td><td colspan="8">Нет списаний и расходов</td></tr>`;
     }
-    return `<tr class="click" data-sale="${s.id}"><td><span class="toggle">${open ? "▾" : "▸"}</span>${dmy(s.date)}</td><td>${esc(s.product_name)}${badges}</td><td>${esc(mpName(s.marketplace))}</td>
-      <td class="num">${s.qty} × ${money(s.unit_price)}</td><td class="num">${money(s.revenue)}</td><td class="num">${money(s.cogs)}</td><td class="num">${money(s.expenses)}</td><td class="num ${signCls(s.profit)}">${money(s.profit)}</td></tr>${detail}`;
+    return `<tr class="click${s.cancelled_at ? " cancelled" : ""}" data-sale="${s.id}"><td><span class="toggle">${open ? "▾" : "▸"}</span>${dmy(s.date)}</td><td>${esc(s.product_name)}${badges}${cancelNote(s)}</td><td>${esc(mpName(s.marketplace))}</td>
+      <td class="num">${s.qty} × ${money(s.unit_price)}</td><td class="num">${money(s.revenue)}</td><td class="num">${money(s.cogs)}</td><td class="num">${money(s.expenses)}</td><td class="num ${signCls(s.profit)}">${money(s.profit)}</td><td class="num nowrap">${rowActions("sales", s)}</td></tr>${detail}`;
   }).join("");
-  return `<div class="card"><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Товар</th><th>Площадка</th><th class="num">Кол-во × цена</th><th class="num">Выручка</th><th class="num">Себест.</th><th class="num">Расходы</th><th class="num">Прибыль</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+  return cancelToggle() + `<div class="card"><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Товар</th><th>Площадка</th><th class="num">Кол-во × цена</th><th class="num">Выручка</th><th class="num">Себест.</th><th class="num">Расходы</th><th class="num">Прибыль</th><th></th></tr></thead><tbody>${body}</tbody></table></div></div>`;
 }
 
 function viewReceipts() {
   const r = state.data.receipts;
-  if (!r.length) return empty("Поступлений за период нет.");
-  const body = [...r].reverse().map((x) => `<tr><td>${dmy(x.date)}</td><td>${esc(x.product_name)}</td><td class="num">${x.qty}</td><td class="num">${money(x.unit_cost)}</td><td class="num">${money(x.amount)}</td>
-    <td class="num">${x.remaining_qty} шт${x.remaining_qty === 0 ? ' <span class="muted">(израсходована)</span>' : ""}</td></tr>`).join("");
-  return `<div class="card"><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Товар</th><th class="num">Кол-во</th><th class="num">Цена за шт</th><th class="num">Сумма</th><th class="num">Остаток партии</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+  if (!r.length) return cancelToggle() + empty("Поступлений за период нет.");
+  const body = [...r].reverse().map((x) => `<tr class="${x.cancelled_at ? "cancelled" : ""}"><td>${dmy(x.date)}</td><td>${esc(x.product_name)}${replacesBadge(x)}${cancelNote(x)}</td><td class="num">${x.qty}</td><td class="num">${money(x.unit_cost)}</td><td class="num">${money(x.amount)}</td>
+    <td class="num">${x.cancelled_at ? "—" : `${x.remaining_qty} шт${x.remaining_qty === 0 ? ' <span class="muted">(израсходована)</span>' : ""}`}</td><td class="num nowrap">${rowActions("receipts", x)}</td></tr>`).join("");
+  return cancelToggle() + `<div class="card"><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Товар</th><th class="num">Кол-во</th><th class="num">Цена за шт</th><th class="num">Сумма</th><th class="num">Остаток партии</th><th></th></tr></thead><tbody>${body}</tbody></table></div></div>`;
 }
 
 function viewStock() {
@@ -260,19 +277,43 @@ function confirmReset() {
   });
 }
 
-function openForm(kind) {
+function confirmCancel(kind, x) {
+  const label = kind === "sales" ? `продажу #${x.id} от ${dmy(x.date)}` : `поступление #${x.id} от ${dmy(x.date)}`;
+  const { root, close } = modal(`<h2>Отменить ${label}?</h2><p>Запись не удаляется: она останется в истории («Показать отменённые»), но исключается из расчётов.</p>
+    <form id="f" novalidate><div class="form-error" id="f-err" hidden></div>
+    <label class="field"><span>Причина отмены</span><input name="reason" type="text" maxlength="500" required></label>
+    <div class="modal-actions"><button class="btn" data-close type="button">Назад</button><button class="btn danger" type="submit">Отменить запись</button></div></form>`);
+  $("#f", root).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("#f-err", root), btn = $("button[type=submit]", root), reason = e.target.elements.reason.value.trim();
+    if (!reason) { err.hidden = false; err.textContent = "Укажите причину отмены."; return; }
+    btn.disabled = true; err.hidden = true;
+    try {
+      const res = await api(`/api/${kind}/${x.id}/cancel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason }) });
+      close(); await loadAll(); toast("Запись отменена");
+      if (res?.warnings?.length) toast(res.warnings, "warn");
+    } catch (ex) { err.hidden = false; err.textContent = ex.message; btn.disabled = false; }
+  });
+  $("input[name=reason]", root).focus();
+}
+
+function openForm(kind, old = null) {
   const isSale = kind === "sale";
+  const v = old || { product_id: null, marketplace: null, date: new Date().toISOString().slice(0, 10), qty: "", unit_price: "", unit_cost: "",
+    commission: 0, logistics: 0, ads: 0 };
+  if (old && isSale) Object.assign(v, old.expenses_by_type);
   const prods = state.data?.products?.products || [];
   const mps = state.data?.products?.marketplaces || [{ code: "ozon", name: "Ozon" }, { code: "wb", name: "Wildberries" }];
-  const today = new Date().toISOString().slice(0, 10);
   const num = (n, label, min = 0, val = "") => `<label class="field"><span>${label}</span><input name="${n}" type="number" min="${min}" step="1" value="${val}" required></label>`;
-  const { root, close } = modal(`<h2>${isSale ? "Новая продажа" : "Новое поступление"}</h2><form id="f" novalidate>
+  const { root, close } = modal(`<h2>${old ? `Исправление ${isSale ? "продажи" : "поступления"} #${old.id}` : isSale ? "Новая продажа" : "Новое поступление"}</h2>
+    ${old ? `<p class="muted">Старая запись будет отменена (останется в истории), вместо неё создастся новая.</p>` : ""}<form id="f" novalidate>
     <div class="form-error" id="f-err" hidden></div>
-    <label class="field"><span>Товар</span><select name="product_id">${prods.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></label>
-    ${isSale ? `<label class="field"><span>Площадка</span><select name="marketplace">${mps.map((m) => `<option value="${esc(m.code)}">${esc(m.name)}</option>`).join("")}</select></label>` : ""}
-    <label class="field"><span>Дата</span><input name="date" type="date" value="${today}" required></label>
-    <div class="field-row">${num("qty", "Количество, шт", 1)}${num(isSale ? "unit_price" : "unit_cost", isSale ? "Цена продажи за шт, ₽" : "Цена закупки за шт, ₽")}</div>
-    ${isSale ? `<div class="field-row3">${num("commission", "Комиссия, ₽", 0, 0)}${num("logistics", "Логистика, ₽", 0, 0)}${num("ads", "Реклама, ₽", 0, 0)}</div>` : ""}
+    <label class="field"><span>Товар</span><select name="product_id">${prods.map((p) => `<option value="${p.id}"${p.id === v.product_id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+    ${isSale ? `<label class="field"><span>Площадка</span><select name="marketplace">${mps.map((m) => `<option value="${esc(m.code)}"${m.code === v.marketplace ? " selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>` : ""}
+    <label class="field"><span>Дата</span><input name="date" type="date" value="${v.date}" required></label>
+    <div class="field-row">${num("qty", "Количество, шт", 1, v.qty)}${num(isSale ? "unit_price" : "unit_cost", isSale ? "Цена продажи за шт, ₽" : "Цена закупки за шт, ₽", 0, isSale ? v.unit_price : v.unit_cost)}</div>
+    ${isSale ? `<div class="field-row3">${num("commission", "Комиссия, ₽", 0, v.commission)}${num("logistics", "Логистика, ₽", 0, v.logistics)}${num("ads", "Реклама, ₽", 0, v.ads)}</div>` : ""}
+    ${old ? `<label class="field"><span>Причина исправления</span><input name="reason" type="text" maxlength="500" required></label>` : ""}
     <div class="modal-actions"><button class="btn" data-close type="button">Отмена</button><button class="btn primary" type="submit">Сохранить</button></div></form>`);
   $("#f", root).addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -282,19 +323,29 @@ function openForm(kind) {
       if (!el.name) continue;
       if (el.value === "") { err.hidden = false; err.textContent = "Заполните все поля."; return; }
       body[el.name] = el.type === "number" || el.name === "product_id" ? Number(el.value) : el.value;
+      if (el.name === "reason" && !el.value.trim()) { err.hidden = false; err.textContent = "Укажите причину исправления."; return; }
     }
     btn.disabled = true; err.hidden = true;
     try {
-      await api(isSale ? "/api/sales" : "/api/receipts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      close(); await loadAll(); toast(isSale ? "Продажа добавлена" : "Поступление добавлено");
+      const url = (isSale ? "/api/sales" : "/api/receipts") + (old ? `/${old.id}/correct` : "");
+      const res = await api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      close(); await loadAll(); toast(old ? "Запись исправлена" : isSale ? "Продажа добавлена" : "Поступление добавлено");
+      if (res?.warnings?.length) toast(res.warnings, "warn");
     } catch (ex) { err.hidden = false; err.textContent = ex.message; btn.disabled = false; }
   });
 }
 
 let toastTimer;
-function toast(msg) {
-  const t = $("#toast"); t.textContent = msg; t.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3000);
+function toast(msg, kind = "") {
+  const t = $("#toast"); t.hidden = false; t.className = "toast" + (kind ? " " + kind : "");
+  clearTimeout(toastTimer);
+  if (kind === "warn") {  // предупреждения не исчезают сами: закрываются кликом
+    const list = [].concat(msg);
+    t.innerHTML = `<strong>Сохранено, но есть замечания</strong><ul>${list.map((m) => `<li>${esc(m)}</li>`).join("")}</ul><button class="btn" type="button" id="toast-close">Понятно</button>`;
+    $("#toast-close").addEventListener("click", () => { t.hidden = true; });
+    return;
+  }
+  t.textContent = msg; toastTimer = setTimeout(() => { t.hidden = true; }, 3000);
 }
 
 // ---------- события ----------
@@ -313,7 +364,16 @@ $("#kpis").addEventListener("click", (e) => { const k = e.target.closest(".kpi")
 $("#panel-close").addEventListener("click", closePanel);
 $("#overlay").addEventListener("click", closePanel);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closePanel(); $("#modal-root").innerHTML = ""; } });
+$("#view").addEventListener("change", (e) => {
+  if (e.target.id === "show-cancelled") { state.showCancelled = e.target.checked; loadAll(); }
+});
 $("#view").addEventListener("click", (e) => {
+  const act = e.target.closest("button[data-act]");
+  if (act) {
+    const kind = act.dataset.kind, id = Number(act.dataset.id);
+    const x = state.data[kind].find((r) => r.id === id);
+    return act.dataset.act === "cancel" ? confirmCancel(kind, x) : openForm(kind === "sales" ? "sale" : "receipt", x);
+  }
   const pr = e.target.closest("tr[data-pid]");
   if (pr) {
     const name = pr.children[0].textContent, mp = pr.children[1].textContent;
