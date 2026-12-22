@@ -1,0 +1,11 @@
+{
+  "products": [
+    {"sku": "A", "name": "Товар А", "external_ids": {"ozon": "1001001", "wb": "55501234"}},
+    {"sku": "B", "name": "Товар Б", "external_ids": {"ozon": "1002002"}}
+  ],
+  "receipts": [
+    {"external_id": "seed-1", "date": "2025-12-01", "product_sku": "A", "qty": 1, "unit_cost": 800},
+    {"external_id": "seed-2", "date": "2025-12-03", "product_sku": "A", "qty": 3, "unit_cost": 1000},
+    {"external_id": "seed-3", "date": "2025-12-04", "product_sku": "B", "qty": 5, "unit_cost": 600}
+  ]
+}

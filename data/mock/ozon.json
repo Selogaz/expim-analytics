@@ -1,0 +1,23 @@
+{
+  "_comment": "Имитация ответов Ozon Seller API: /v3/posting/fbs/list и /v3/finance/transaction/list",
+  "postings": [
+    {"posting_number": "0185-7701-1", "status": "delivered", "in_process_at": "2025-12-05T09:14:00Z",
+     "products": [{"sku": 1001001, "offer_id": "ART-A-OZ", "name": "Товар А", "quantity": 2, "price": "1500.00"}]},
+    {"posting_number": "0185-7702-1", "status": "delivered", "in_process_at": "2025-12-07T11:40:00Z",
+     "products": [{"sku": 1002002, "offer_id": "ART-B-OZ", "name": "Товар Б", "quantity": 2, "price": "1200.00"}]}
+  ],
+  "finance_operations": [
+    {"operation_id": 9100001, "operation_date": "2025-12-05 09:14:00", "operation_type": "OperationMarketplaceServiceItemCommission", "amount": -300.0,
+     "posting": {"posting_number": "0185-7701-1"}, "items": [{"sku": 1001001}]},
+    {"operation_id": 9100002, "operation_date": "2025-12-05 09:14:00", "operation_type": "OperationMarketplaceServiceItemDelivToCustomer", "amount": -100.0,
+     "posting": {"posting_number": "0185-7701-1"}, "items": [{"sku": 1001001}]},
+    {"operation_id": 9100003, "operation_date": "2025-12-05 09:14:00", "operation_type": "OperationMarketplaceCostPerClick", "amount": -150.0,
+     "posting": {"posting_number": "0185-7701-1"}, "items": [{"sku": 1001001}]},
+    {"operation_id": 9100004, "operation_date": "2025-12-07 11:40:00", "operation_type": "OperationMarketplaceServiceItemCommission", "amount": -240.0,
+     "posting": {"posting_number": "0185-7702-1"}, "items": [{"sku": 1002002}]},
+    {"operation_id": 9100005, "operation_date": "2025-12-07 11:40:00", "operation_type": "OperationMarketplaceServiceItemDelivToCustomer", "amount": -120.0,
+     "posting": {"posting_number": "0185-7702-1"}, "items": [{"sku": 1002002}]},
+    {"operation_id": 9100006, "operation_date": "2025-12-07 11:40:00", "operation_type": "OperationMarketplaceCostPerClick", "amount": -80.0,
+     "posting": {"posting_number": "0185-7702-1"}, "items": [{"sku": 1002002}]}
+  ]
+}

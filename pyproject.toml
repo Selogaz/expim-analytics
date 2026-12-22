@@ -1,0 +1,22 @@
+[project]
+name = "expim"
+version = "0.1.0"
+description = "EXPIM: учёт себестоимости FIFO и P&L по маркетплейсам"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "httpx",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.uv]
+package = false

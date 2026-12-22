@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EXPIM — дашборд собственника</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-in">
+      <h1>EXPIM <span class="sub">прибыль по товарам и площадкам</span></h1>
+      <div class="filters">
+        <button class="chip" id="preset-all" type="button">Всё время</button>
+        <label>с <input type="date" id="date-from"></label>
+        <label>по <input type="date" id="date-to"></label>
+        <button class="btn ghost" id="btn-reset" type="button">Сбросить к тестовым данным</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="banner" class="banner" hidden></div>
+    <section class="kpis" id="kpis"></section>
+
+    <div class="tabsbar">
+      <nav class="tabs" id="tabs" role="tablist">
+        <button role="tab" data-tab="overview" class="active">Обзор</button>
+        <button role="tab" data-tab="sales">Продажи</button>
+        <button role="tab" data-tab="receipts">Поступления</button>
+        <button role="tab" data-tab="stock">Остатки</button>
+      </nav>
+      <div class="actions">
+        <button class="btn" id="btn-add-receipt" type="button">+ Поступление</button>
+        <button class="btn primary" id="btn-add-sale" type="button">+ Продажа</button>
+      </div>
+    </div>
+
+    <div id="view"></div>
+  </main>
+
+  <aside id="panel" class="panel" hidden aria-label="Из чего сложилось">
+    <div class="panel-head">
+      <h2 id="panel-title"></h2>
+      <button class="icon-btn" id="panel-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div id="panel-body" class="panel-body"></div>
+  </aside>
+  <div id="overlay" class="overlay" hidden></div>
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

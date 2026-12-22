@@ -1,0 +1,14 @@
+{
+  "_comment": "Имитация Wildberries Statistics API: /api/v1/supplier/sales, reportDetailByPeriod, adv/v1/upd",
+  "sales": [
+    {"srid": "wb-srid-4f1a9c", "date": "2025-12-06T14:22:10", "nmId": 55501234, "supplierArticle": "ART-A-WB",
+     "quantity": 1, "priceWithDisc": 1500.0}
+  ],
+  "report_detail": [
+    {"rrd_id": 770001, "srid": "wb-srid-4f1a9c", "nm_id": 55501234, "rr_dt": "2025-12-06",
+     "ppvz_sales_commission": 150.0, "delivery_rub": 50.0}
+  ],
+  "advert_costs": [
+    {"advertId": 31001, "updNum": 5001, "updTime": "2025-12-06", "nmId": 55501234, "updSum": 100.0}
+  ]
+}
